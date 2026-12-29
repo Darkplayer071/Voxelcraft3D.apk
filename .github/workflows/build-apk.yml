@@ -1,0 +1,56 @@
+name: Build VoxelCraft 3D APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract APK_Starter
+        run: |
+          rm -rf build_src
+          mkdir -p build_src
+          ZIP_MATCH=$(ls -1 VoxelCraft3D_v0.8.5A_arm64-v8a_APK_Starter*.zip 2>/dev/null | head -n 1 || true)
+          if [ -n "$ZIP_MATCH" ]; then
+            unzip -q "$ZIP_MATCH" -d build_src
+          else
+            echo "ZIP non trovato nella root del repo"
+            ls -la
+            exit 1
+          fi
+          APP_GRADLE=$(find build_src -name "build.gradle" -path "*/app/build.gradle" | head -n 1 || true)
+          if [ -z "$APP_GRADLE" ]; then
+            echo "app/build.gradle non trovato"
+            find build_src -maxdepth 4
+            exit 1
+          fi
+          WRAPPER_DIR=$(dirname "$(dirname "$APP_GRADLE")")
+          echo "WRAPPER_DIR=$WRAPPER_DIR" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build debug APK (arm64-v8a)
+        run: |
+          cd "$WRAPPER_DIR"
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelCraft3D-0.8.5A-arm64-v8a-debug
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
